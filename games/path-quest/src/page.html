@@ -2562,7 +2562,9 @@ function tileName(t){
 }
 
 /* ---------- actions ---------- */
+let slotTap={i:-1,t:0};
 function tapSlot(i){
+  {const t=performance.now(),q=slotTap.i===i&&t-slotTap.t<300;slotTap={i,t};if(q&&sel===i&&!aim)return} /* 11/30: a fast second tap on the block just chosen keeps it chosen (mashing does not let go of it) */
   if(aim){if(aim.kind!=='rock'&&targets(aim.kind).includes(i))useSkill(aim.k,i);else flashSlot(i);return}
   if(pick>=0||fpick>=0)hidePick();
   const t=run.hand[i];if(!t)return;
@@ -3651,7 +3653,8 @@ function resume(){
    the watchdog calls it when the climb is busy with no timer waiting, or walking / choosing a reward with nothing on screen, for about 2 seconds ---------- */
 let reWalk=0; /* a stopped walk is tried once more, as after a reload; place() lets it try again */
 function unstick(){
-  if(!run)return;busy=false;if(drag||ghost)dropGhost();
+  if(!run)return;console.warn('unstick',run.phase); /* the tests count these: each one is a flow that stopped halfway */
+  busy=false;if(drag||ghost)dropGhost();
   hero.classList.remove('walk');
   if(run.phase==='walk'){
     if(run.target>=0&&run.at!==run.target&&cellAt(run.target)&&!reWalk++){try{render()}catch(err){}return proceed()}
@@ -3667,12 +3670,13 @@ if(!(navigator.webdriver&&/shot=/.test(location.hash))){let idle=0;setInterval((
   const onScreen=!!document.querySelector('.sheet:not([hidden])');
   const frozen=run&&!onScreen&&((busy&&SLEEPS===0)||(!busy&&(run.phase==='walk'||run.phase==='reward')));
   if(frozen){if(++idle>=3){idle=0;unstick()}}else idle=0},700)}
-{ /* a sheet that just came up ignores taps for a moment (the finger mashing the field does not press its buttons), and a button that changes the screen does not run twice */
+{ /* a sheet that just came up ignores taps for a moment (0.25s) (the finger mashing the field does not press its buttons), and a button that changes the screen does not run twice */
   const NAV=new Set(['t-new','o-again','o-title','o-shop','sh-go','sh-back','q-yes','q-no','r-go','t-rank','t-ach']);let lastB=null,lastT=0;
+  const SHEET_WAIT=new Set(['s-over','s-quit','s-reward']); /* the ones that come up under a finger still tapping the field (the title and the shop come from a button of their own) */
   document.addEventListener('click',e=>{
     const b=e.target.closest&&e.target.closest('button');if(!b)return;
     const sh=b.closest('.sheet'),now=performance.now();
-    if((sh&&now-(+sh.dataset.at||0)<300)||(NAV.has(b.id)&&b===lastB&&now-lastT<450)){e.stopImmediatePropagation();e.preventDefault();return}
+    if((sh&&SHEET_WAIT.has(sh.id)&&now-(+sh.dataset.at||0)<250)||(NAV.has(b.id)&&b===lastB&&now-lastT<450)){e.stopImmediatePropagation();e.preventDefault();return}
     if(NAV.has(b.id)){lastB=b;lastT=now}
   },true);
 }
@@ -3761,7 +3765,7 @@ document.addEventListener('keydown',e=>{
 });
 
 /* ---------- buttons ---------- */
-rollBtn.addEventListener('click',reroll);
+{let ready=0;rollBtn.addEventListener('click',()=>{const t=performance.now();if(t<ready)return;ready=t+350;reroll()})} /* 11/30: the die mashed fast rolls once per deal (the new hand is still landing), not every reroll at once */
 { // a tap asks first; holding until the ring fills goes home at once
   const q=$('quit');let t=0,held=false;
   const stop=()=>{clearTimeout(t);q.classList.remove('hold')};

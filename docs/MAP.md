@@ -55,8 +55,8 @@
 - 連打（11/30・App Store の審査で iPad が止まった・しょーくんの iPad「チュートリアルで連打したら進めなくなった」）
   - 歩く・戦うのとちゅうでエラーが起きると busy のまま全部止まっていた → proceed は try/catch で unstick（歩きをもう1回だけやり直す → だめなら積み木を置く番にもどす・ごほうびの画面を出しなおす）
   - 見張り（0.7秒ごと）：busy なのに待っているタイマー（sleep・SLEEPS）が0、または画面なしで walk・reward のまま、が約2秒 → unstick（スクショの場面では動かない）
-  - 出たばかりのシートは0.3秒タップを受けない・画面を変えるボタン（あそぶ・もう一回 など）は0.45秒のうちの2回目を受けない・resume は歩いている間は何もしない・useSkill と skbar は busy のあいだ受けない
-  - たしかめ：`python3 tools/test/stuck_check.py`（とちゅうのエラー・なくなった画面・連打）・`python3 tools/test/mash_check.py [秒] [回] [ipad|phone] [--aim] [--mouse]`（でたらめ・速すぎるタップ）
+  - 出たばかりの結果・帰還・ごほうびのシートは0.25秒タップを受けない（テストでシートのボタンを押すときは0.3秒待つ）・サイコロは0.35秒に1回・選んだ積み木を0.3秒のうちにもう一度タップしても放さない・画面を変えるボタン（あそぶ・もう一回 など）は0.45秒のうちの2回目を受けない・resume は歩いている間は何もしない・useSkill と skbar は busy のあいだ受けない
+  - たしかめ：`python3 tools/test/stuck_check.py`（とちゅうのエラー・なくなった画面・連打）・`python3 tools/test/mash_check.py [秒] [回] [ipad|phone] [--aim] [--mouse]`（でたらめ・速すぎるタップ）・`python3 tools/test/mash_all.py [秒] [組]`（全部の画面のボタン・iPad たて/よこ・スマホ・マウス・読みこみなおし・向きの変更。unstick が出たら問題）
 
 ## 試遊リンク（claude.ai のアーティファクト）
 - いつもの：index.html を publish。はじめて用：index.html の最初の `<script>` の直後に記録とセーブを消す1行・`<title>` を「PATH QUEST はじめて用」にしたコピー（作り方は引き継ぎ claude/path-handoff.md）
