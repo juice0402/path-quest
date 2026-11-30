@@ -1491,7 +1491,8 @@ const SHAPE_NAME=m=>({5:'まっすぐ',10:'まっすぐ',15:'十字'})[m]||([3,6
 const rnd=n=>Math.floor(Math.random()*n);
 const pickW=a=>{let t=0;for(const x of a)t+=x[1];let r=Math.random()*t;for(const x of a){if((r-=x[1])<0)return x[0]}return a[a.length-1][0]};
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let SLEEPS=0; /* 11/30: timers a walk or a fight is waiting on; none while busy = that flow stopped halfway (see unstick) */
+const sleep=ms=>new Promise(r=>{SLEEPS++;setTimeout(()=>{SLEEPS--;r()},ms)});
 const REDUCED=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 const STEP=REDUCED?60:170;
 /* ---------- field effects: the modules at the end hook in with FXH.add(event,fn); FXH.cells (fn(i,c,F) → {cls,pre,post}; F = the open cells, null when one cell is redrawn) adds classes and inner html to every cell.
@@ -2593,7 +2594,7 @@ function place(j,hi){
   if(t.sp==='hammer')hammerHit(j);
   cellAt(j).tile=t;run.hand[hi]=makeTile(lvOf(rowOf(run.at)));if(run.hand[hi].m===15)aceNew=[hi];sel=-1;justPlaced=j;
   run.phase='walk';run.target=j;save(); // saved before the walk, so reloading mid-walk replays it instead of undoing it
-  proceed();
+  reWalk=0;proceed();
 }
 function takeGear(i,e){ // a piece of gear reaches the knight: a new one goes home to the collection (an empty slot takes it for the next climb), one he has turns into gold
   const g=gearOf(e);if(!g)return false;
@@ -2619,8 +2620,11 @@ function spStep(i,t){ // a special block does its thing the first time the knigh
   if(t.sp==='guard'){FX().half=1;note('つぎの戦いはダメージ半分','good');return true}
   return false;
 }
-async function proceed(){
+async function proceed(){ /* 11/30: an error halfway through a walk or a fight puts the climb back to building instead of leaving it frozen */
   busy=true;render();
+  try{await walkOn()}catch(err){console.error('walk',err);unstick()}
+}
+async function walkOn(){
   if(run.at!==run.target){const j=run.target;setTimeout(()=>{puff(j);FXH.emit('place',{j})},110);await sleep(REDUCED?0:140)}
   if(run.at!==run.target&&run.via>=0&&run.via!==run.at)for(const p of sqPath(run.at,run.via))if(!await stepTo(p))return; // across the captain's square first
   run.via=-1;
@@ -2793,7 +2797,7 @@ async function afterAction(){
   else if(run.rolls<=0&&!run.hand.some(t=>anyFit(t,F))&&!rescue(F)){why='nofit';run.hand.forEach((t,i)=>{if(t)flashSlot(i)})}
   markStuck(F);
   if(!why)return save();
-  busy=true;renderStats();await sleep(1200);busy=false;gameOver(why);
+  const r=run;busy=true;renderStats();await sleep(1200);if(run!==r)return;busy=false;gameOver(why); /* r: a climb started meanwhile is not ended */
 }
 
 /* ---------- skills in the climb ---------- */
@@ -3014,7 +3018,7 @@ const SK_DO={ // each changes the climb and gives back what to show once it is d
   }
 };
 function useSkill(k,x){
-  if(!run||!run.sk||!run.sk[k]||run.sk[k].cd>0)return; /* 11/5: resting, or nothing in that slot */
+  if(busy||!run||run.phase!=='build'||!run.sk||!run.sk[k]||run.sk[k].cd>0)return; /* 11/30: not while walking (fast taps) */ /* 11/5: resting, or nothing in that slot */
   const s=run.sk[k],d=SKILL_ID[s.id],lv=lvOf(rowOf(run.at));
   if(!d||(d.aim&&!targets(d.aim).includes(x)))return; /* pointed at something it cannot take */
   run.intro=0; /* 11/5: a skill ends the first-step lesson */
@@ -3461,7 +3465,7 @@ function confetti(){for(let k=0;k<5;k++)setTimeout(()=>bits(innerWidth*(.1+.2*k)
 /* ---------- sheets ---------- */
 const SHEETS=['s-title','s-reward','s-quit','s-over','s-shop'];
 function hideSheets(){SHEETS.forEach(id=>$(id).hidden=true)}
-function show(id){hideSheets();$(id).hidden=false;const b=$(id).querySelector('button:not([hidden])');if(b&&matchMedia('(hover:hover)').matches)b.focus({preventScroll:true})}
+function show(id){hideSheets();$(id).hidden=false;$(id).dataset.at=performance.now();const b=$(id).querySelector('button:not([hidden])');if(b&&matchMedia('(hover:hover)').matches)b.focus({preventScroll:true})}
 function showTitle(){
   const B=(c,m,e)=>blockSVG(c)+roadSVG(m,BLOCKS[c][1])+e;
   const demo=['',SPR.ob.grass,B(3,5,''), SPR.gem,B(0,6,SPR.soldier),B(2,9,SPR.sword), '',B(1,5,SPR.coin),'', '',SPR.start+SPR.hero,''];
@@ -3636,10 +3640,41 @@ function showShop(tab){
   renderShop(true);show('s-shop');
 }
 function resume(){
+  if(busy&&SLEEPS>0)return; /* 11/30: a walk is still going: never a second one on top */
   hideSheets();
   if(run.phase==='reward'&&run.rewards){render();return showReward()}
   if(run.phase==='walk'&&run.target>=0&&cellAt(run.target))return proceed(); /* 11/5: a walk toward a cell that is not there: build again */
   run.phase='build';busy=false;render();heroRest();afterAction();
+}
+/* ---------- 11/30: fast taps never freeze the climb (App Store review: the iPad stopped; しょーくん's iPad stopped in the first climb after many fast taps)
+   unstick: a walk or a fight that stopped halfway (an error, a lost timer) goes back to building — or to the reward, the result —
+   the watchdog calls it when the climb is busy with no timer waiting, or walking / choosing a reward with nothing on screen, for about 2 seconds ---------- */
+let reWalk=0; /* a stopped walk is tried once more, as after a reload; place() lets it try again */
+function unstick(){
+  if(!run)return;busy=false;if(drag||ghost)dropGhost();
+  hero.classList.remove('walk');
+  if(run.phase==='walk'){
+    if(run.target>=0&&run.at!==run.target&&cellAt(run.target)&&!reWalk++){try{render()}catch(err){}return proceed()}
+    run.phase='build';run.target=-1;run.via=-1}
+  try{
+    if(run.phase==='reward'){if(run.rewards&&$('s-reward').hidden){render();showReward()}return}
+    if(run.hp<=0)return gameOver('hp');
+    if(pending())return openReward();
+    save();render();heroRest();afterAction();
+  }catch(err){console.error('unstick',err)}
+}
+if(!(navigator.webdriver&&/shot=/.test(location.hash))){let idle=0;setInterval(()=>{ /* not in the App Store screenshot scenes (made-up states) */
+  const onScreen=!!document.querySelector('.sheet:not([hidden])');
+  const frozen=run&&!onScreen&&((busy&&SLEEPS===0)||(!busy&&(run.phase==='walk'||run.phase==='reward')));
+  if(frozen){if(++idle>=3){idle=0;unstick()}}else idle=0},700)}
+{ /* a sheet that just came up ignores taps for a moment (the finger mashing the field does not press its buttons), and a button that changes the screen does not run twice */
+  const NAV=new Set(['t-new','o-again','o-title','o-shop','sh-go','sh-back','q-yes','q-no','r-go','t-rank','t-ach']);let lastB=null,lastT=0;
+  document.addEventListener('click',e=>{
+    const b=e.target.closest&&e.target.closest('button');if(!b)return;
+    const sh=b.closest('.sheet'),now=performance.now();
+    if((sh&&now-(+sh.dataset.at||0)<300)||(NAV.has(b.id)&&b===lastB&&now-lastT<450)){e.stopImmediatePropagation();e.preventDefault();return}
+    if(NAV.has(b.id)){lastB=b;lastT=now}
+  },true);
 }
 
 /* ---------- input: one pointer path for tap and drag (touch, pen, mouse) ---------- */
@@ -3794,7 +3829,7 @@ $('sh-body').addEventListener('click',e=>{ // the list only chooses; the pinned 
 $('sh-det').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&!b.disabled)shopAct(b.dataset.act)});
 ['up','gear','skill','deck'].forEach(t=>$('tab-'+t).addEventListener('click',()=>setShopTab(t)));
 drawerIn.addEventListener('click',e=>{const b=e.target.closest('.skill');if(b)tapSkill(+b.dataset.k)});
-$('skbar').addEventListener('click',e=>{const b=e.target.closest('[data-sb]');if(!b)return;if(b.dataset.sb==='go'&&pick>=0)useSkill(pick,-1);else closePick()});
+$('skbar').addEventListener('click',e=>{if(busy)return;const b=e.target.closest('[data-sb]');if(!b)return;if(b.dataset.sb==='go'&&pick>=0)useSkill(pick,-1);else closePick()});
 $('s-over').addEventListener('click',()=>ovFlush()); // a tap shows the rest at once (a button too, so nothing runs on after it)
 window.addEventListener('resize',()=>{if(run)renderBoard()});
 
