@@ -2563,14 +2563,14 @@ function tileName(t){
 }
 
 /* ---------- actions ---------- */
-let slotTap={i:-1,t:0};
+let selAt=0; /* when the chosen block was chosen */
 function tapSlot(i){
-  {const t=performance.now(),q=slotTap.i===i&&t-slotTap.t<300;slotTap={i,t};if(q&&sel===i&&!aim)return} /* 11/30: a fast second tap on the block just chosen keeps it chosen (mashing does not let go of it) */
+  if(sel===i&&!aim&&tapRun.from<=selAt&&performance.now()-selAt<1000&&performance.now()-tapRun.t<400)return; /* 11/30: the run of fast taps that chose a block does not let go of it again for a second (a pause, then a tap, does) */
   if(aim){if(aim.kind!=='rock'&&targets(aim.kind).includes(i))useSkill(aim.k,i);else flashSlot(i);return}
   if(pick>=0||fpick>=0)hidePick();
   const t=run.hand[i];if(!t)return;
   if(sel!==i&&!anyFit(t,frontier())){if(hpick===i)hidePick();else slotPaper(i);return flashSlot(i)} /* 11/5: it cannot go anywhere now, but what is on it still shows */
-  sel=sel===i?-1:i;
+  sel=sel===i?-1:i;if(sel===i)selAt=performance.now();
   renderHand();refreshMarks();setPreview(-1);hintFinger(frontier());
   if(sel===i)slotPaper(i);else if(hpick>=0)hidePick();
 }
@@ -3467,7 +3467,8 @@ function confetti(){for(let k=0;k<5;k++)setTimeout(()=>bits(innerWidth*(.1+.2*k)
 
 /* ---------- sheets ---------- */
 const SHEETS=['s-title','s-reward','s-quit','s-over','s-shop'];
-function hideSheets(){SHEETS.forEach(id=>$(id).hidden=true)}
+let sheetsClosedAt=0; /* 11/30: when a sheet last went away (a run of taps that began on it does not fall through to the field) */
+function hideSheets(){let any=false;SHEETS.forEach(id=>{if(!$(id).hidden)any=true;$(id).hidden=true});if(any)sheetsClosedAt=performance.now()}
 function show(id){hideSheets();$(id).hidden=false;$(id).dataset.at=performance.now();const b=$(id).querySelector('button:not([hidden])');if(b&&matchMedia('(hover:hover)').matches)b.focus({preventScroll:true})}
 function showTitle(){
   const B=(c,m,e)=>blockSVG(c)+roadSVG(m,BLOCKS[c][1])+e;
@@ -3653,6 +3654,7 @@ function resume(){
    unstick: a walk or a fight that stopped halfway (an error, a lost timer) goes back to building — or to the reward, the result —
    the watchdog calls it when the climb is busy with no timer waiting, or walking / choosing a reward with nothing on screen, for about 2 seconds ---------- */
 let reWalk=0; /* a stopped walk is tried once more, as after a reload; place() lets it try again */
+let tapRun={x:-99,y:-99,t:0,from:0,loose:0,sheet:false}; /* see the tap guard below (sheet: the run began on a sheet) */
 function unstick(){
   if(!run)return;console.warn('unstick',run.phase); /* the tests count these: each one is a flow that stopped halfway */
   busy=false;if(drag||ghost)dropGhost();
@@ -3674,10 +3676,14 @@ if(!(navigator.webdriver&&/shot=/.test(location.hash))){let idle=0;setInterval((
 { /* a sheet that just came up ignores taps for a moment (0.25s) (the finger mashing the field does not press its buttons), and a button that changes the screen does not run twice */
   const NAV=new Set(['t-new','o-again','o-title','o-shop','sh-go','sh-back','q-yes','q-no','r-go','t-rank','t-ach']);let lastB=null,lastT=0;
   const SHEET_WAIT=new Set(['s-over','s-quit','s-reward']); /* the ones that come up under a finger still tapping the field (the title and the shop come from a button of their own) */
+  document.addEventListener('pointerdown',e=>{const t=performance.now(); /* a run of fast taps on one spot (each within 0.25s and 48px of the last, as mashing is; a deliberate second tap is slower): from = when it began */
+    const near=Math.hypot(e.clientX-tapRun.x,e.clientY-tapRun.y)<48;if(!(near&&t-tapRun.t<250))tapRun.from=t; /* from: taps 0.25s apart (mashing) */
+    if(!(near&&t-tapRun.t<450)){tapRun.loose=t;tapRun.sheet=!!(e.target.closest&&e.target.closest('.sheet'))} /* loose: 0.45s apart (slower mashing still carries into a new sheet) */
+    tapRun.x=e.clientX;tapRun.y=e.clientY;tapRun.t=t},true);
   document.addEventListener('click',e=>{
     const b=e.target.closest&&e.target.closest('button');if(!b)return;
-    const sh=b.closest('.sheet'),now=performance.now();
-    if((sh&&SHEET_WAIT.has(sh.id)&&now-(+sh.dataset.at||0)<250)||(NAV.has(b.id)&&b===lastB&&now-lastT<450)){e.stopImmediatePropagation();e.preventDefault();return}
+    const sh=b.closest('.sheet'),now=performance.now(),at=sh?+sh.dataset.at||0:0;
+    if((sh&&SHEET_WAIT.has(sh.id)&&(now-at<250||(tapRun.loose<at&&now-at<1000&&now-tapRun.t<400)))|| /* a run of taps that began before the sheet came up does not press it for a second: a pause or another spot does */(NAV.has(b.id)&&b===lastB&&now-lastT<450)){e.stopImmediatePropagation();e.preventDefault();return}
     if(NAV.has(b.id)){lastB=b;lastT=now}
   },true);
 }
@@ -3716,6 +3722,7 @@ function dropGhost(){ // a drag that lost its finger: nothing may stay floating 
 document.addEventListener('pointerdown',e=>{
   if(ghost||drag)dropGhost(); // an old drag whose finger went missing ends here
   if(!run||run.phase!=='build'||busy||(e.pointerType==='mouse'&&e.button!==0))return;
+  if(tapRun.sheet&&tapRun.loose<sheetsClosedAt&&performance.now()-sheetsClosedAt<1000)return; /* 11/30: taps mashed on a sheet's button go on after it closes: not into the field for a second, unless after a pause or on another spot */
   const s=e.target.closest('.slot'),c=e.target.closest('.cell'),ci=s&&handEl.contains(s)?-1:pickCellAt(e,c);
   if(!(s&&handEl.contains(s))&&ci<0)return;
   if(s)e.preventDefault();
