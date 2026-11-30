@@ -38,9 +38,10 @@
   - 2121 道のつながり・2163 描く（render・patchKids・setH・offPause）・2423 効果・2530 動き（置く・歩く・戦い）
   - 2766 冒険中のスキル・2998 立っている敵・3056 魔法と毒・3094 おもちゃ箱（3119 TOY）・3182 おもちゃの武器・3258 ごほうび
   - 3361 冒険の終わり・3426 紙・3438 お店（shopAct・detailHTML）・3610 タップとドラッグ・3693 ボタン
+  - 3653 止まらないしくみ（11/30・unstick・見張り・連打よけ。下の「連打」）
   - 3768〜4100 音（自動で入る：sound.js から。ここは手で直さない）
-  - 4137 Game Center（実績とさいこう記録・タイトルのボタン。下の「アプリ」）
-  - 4169 テスト用（#fxtest で window.PQ）・4174 App Store のスクショの場面（navigator.webdriver のときだけ。`location.hash='shot=title|climb|foe|reward|boss|shop'`。道は lay() で並べる。たしかめ tools/test/shot_store.py）
+  - 4172 Game Center（実績とさいこう記録・タイトルのボタン。下の「アプリ」）
+  - 4204 テスト用（#fxtest で window.PQ）・4209 App Store のスクショの場面（navigator.webdriver のときだけ。`location.hash='shot=title|climb|foe|reward|boss|shop'`。道は lay() で並べる。たしかめ tools/test/shot_store.py）
   - 4164 fx A 板・4275 fx B 動き・4524 fx C 生きもの（4536 CR 景色の生き物）
 
 ## アプリ（App Store）
@@ -51,6 +52,16 @@
   - タイトルの「ランキング」「実績」の緑の板は APP_GAMECENTER===true のときだけ（ウェブでは出ない）
   - バッジ：`python3 tools/art/make_badges.py [見本.png]` → docs/kobo/achievements/<id>.png（絵と地面は tools/art/badge_src/・tools/ART.md）
   - たしかめ：`python3 tools/test/gc_check.py [out.png]`（ウェブ・アプリ・冒険の中・スクショの場面）
+- 連打（11/30・App Store の審査で iPad が止まった・しょーくんの iPad「チュートリアルで連打したら進めなくなった」）
+  - 歩く・戦うのとちゅうでエラーが起きると busy のまま全部止まっていた → proceed は try/catch で unstick（歩きをもう1回だけやり直す → だめなら積み木を置く番にもどす・ごほうびの画面を出しなおす）
+  - 見張り（0.7秒ごと）：busy なのに待っているタイマー（sleep・SLEEPS）が0、または画面なしで walk・reward のまま、が約2秒 → unstick（スクショの場面では動かない）
+  - 連打のひとつながり（tapRun）：同じ所（48px）を続けて押すと1つの連打。from＝0.25秒より短い間（積み木に使う）・loose＝0.45秒より短い間（シートと盤面に使う）の始まりの時と、シートの上で始まったかを持つ
+    - 出たばかりの結果・帰還・ごほうびのシートは0.25秒タップを受けない。シートが出る前から続いている連打は、1秒まで受けない（テストでシートのボタンを押すときは0.3秒待つ）
+    - シートの上で始まった連打は、シートが閉じたあと1秒まで盤面に入らない
+    - 積み木を選んだ連打では、1秒まで選んだのを放さない（間をあけたタップで放す）
+  - サイコロは0.35秒に1回・画面を変えるボタン（あそぶ・もう一回 など）は0.45秒のうちの2回目を受けない・resume は歩いている間は何もしない・useSkill と skbar は busy のあいだ受けない
+  - たしかめ：`python3 tools/test/stuck_check.py`（とちゅうのエラー・なくなった画面・連打）・`python3 tools/test/mash_check.py [秒] [回] [ipad|phone] [--aim] [--mouse]`（でたらめ・速すぎるタップ）・`python3 tools/test/mash_all.py [秒] [組]`（全部の画面のボタン・iPad たて/よこ・スマホ・マウス・読みこみなおし・向きの変更。unstick が出たら問題）・`python3 tools/test/tut_mash.py [回] [seed]`（データなし → はじめての案内を連打。iPad たて 631×908・よこ 1180×820・スマホ。指のさす所が画面の中でいちばん上か・帰還・つづける・もう一回・読みこみなおしのあとも進めるか）
+  - ui_run.py specials はもとから、よく落ちる（前の冒険が残って PQ.jump が後ろへとぶ。11/30 前の main でも同じ）。flow と ui_robust.py の reload も、たまに行き止まり・倒れることで落ちる（もう一度）
 
 ## 試遊リンク（claude.ai のアーティファクト）
 - いつもの：index.html を publish。はじめて用：index.html の最初の `<script>` の直後に記録とセーブを消す1行・`<title>` を「PATH QUEST はじめて用」にしたコピー（作り方は引き継ぎ claude/path-handoff.md）

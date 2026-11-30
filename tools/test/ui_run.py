@@ -88,7 +88,7 @@ async def flow(S):
     if 's-over' not in await S.screen(): issue('wrong', f'result screen vanished after the long-press release: {await S.screen()}')
     print(' errs c', S.errs)
     # fresh run, quit through sheet 帰還する
-    await S.click('#o-again'); await pg.wait_for_timeout(400)
+    await pg.wait_for_timeout(300); await S.click('#o-again'); await pg.wait_for_timeout(400)
     await pg.evaluate("()=>{PQ.run.maxHp=PQ.run.hp=9999;PQ.run.def=99;PQ.run.atk=99;PQ.render()}")
     await play(S, 2, 'flow3'); await S.idle()
     await S.click('#quit'); await pg.wait_for_timeout(300); await S.click('#q-yes'); await pg.wait_for_timeout(1500)
@@ -131,7 +131,7 @@ async def flow(S):
         if 's-over' in await S.screen(): ended = True; break
     print(' hp end:', ended, await pg.evaluate("document.getElementById('o-head').textContent"))
     if not ended: issue('wrong', 'could not end a run by HP (test setup?)')
-    await S.click('#o-again'); await pg.wait_for_timeout(300)
+    await pg.wait_for_timeout(300); await S.click('#o-again'); await pg.wait_for_timeout(300)
     # stuck run: every cell ahead is a house, then the reroll leads to the dead end
     await pg.evaluate("()=>{const r=PQ.run;r.maxHp=r.hp=9999;r.rolls=1;r.sk=[null,null,null];for(const j of [...PQ.frontier().keys()]){PQ.cellAt(j).rock=1}PQ.render()}")
     await S.click('#roll'); await pg.wait_for_timeout(300)
@@ -141,7 +141,7 @@ async def flow(S):
     print(' stuck: busy during wait', busy1, 'screen', await S.screen(), await pg.evaluate("document.getElementById('o-head').textContent"))
     if await S.screen() != ['s-over']: issue('wrong', f'dead end did not end the run: {await S.screen()}')
     # nofit: hand cannot fit but the way is open
-    await S.click('#o-again'); await pg.wait_for_timeout(300)
+    await pg.wait_for_timeout(300); await S.click('#o-again'); await pg.wait_for_timeout(300)
     await pg.evaluate("()=>{const r=PQ.run;r.maxHp=r.hp=9999;r.rolls=0;r.sk=[null,null,null];r.hand=r.hand.map(()=>({m:5,e:null,c:0}));PQ.render()}")
     n = 0
     for _ in range(40):
