@@ -3421,6 +3421,7 @@ function gameOver(why){
   if(!run)return;
   const step=stepOf(run.top),far0=run.best|0,best=step>far0&&step>0,gold=run.gold,found=(run.found||[]).slice();
   meta.bank+=gold;meta.far=Math.max(meta.far,step);saveMeta();
+  let runs=0;try{if(!GC_OFF()){runs=(parseInt(localStorage.getItem('pathquest.runs.v1'),10)||0)+1;localStorage.setItem('pathquest.runs.v1',String(runs))}}catch(e){} // 遊んだ回数（レビューのお願いだけに使う）
   if(gold>=200)gcGot('rich');gcScore();
   const p=(dimOf(run.top)?dimName(dimOf(run.top))+' ':'')+areaOf(rowOf(run.at)).n,home=why==='quit';
   const head={hp:`${p}で力つきた`,dead:`${p}で行き止まり`,nofit:`${p}で道がとぎれた`,quit:`${p}から帰還`};
@@ -3442,6 +3443,7 @@ function gameOver(why){
   ovAt(450,()=>countUp($('o-step'),step,650)); // the card has landed
   ovAt(1000,()=>countUp($('o-gold').querySelector('b'),gold,700,'+'));
   if(best)ovAt(1450,confetti,1); // the stamp has come down
+  if(best&&runs>=3)setTimeout(()=>{if(!$('s-over').hidden)askReview()},2400); // ios-kobo#69：3回以上遊んで自己ベストの結果が落ち着いてから、Apple の正式な評価の画面を1回（回数はアプリが絞る）
 }
 FXH.add('render',()=>{ // remember the next captain once his square is on the screen (the result screen may then name him)
   if(!run)return;let g=stepOf(run.top)+1;while(!isGate(g))g++;
@@ -4201,6 +4203,7 @@ function gcMeta(){ /* the ones the save itself shows, so players from before the
   if(meta.gear.own.length>=10)gcGot('gear10');
   if(meta.gear.own.some(id=>GEAR_ID[id]&&GEAR_ID[id].r>=2))gcGot('star2');
 }
+function askReview(){if(GC_OFF())return;try{if(typeof window.APP_REVIEW==='function')window.APP_REVIEW()}catch(e){}} /* 12/7 ios-kobo#69: the App Store's own review prompt (the app shows it once per version). on the web nothing happens */
 function gcScore(){if(GC_OFF())return;try{if(window.APP_SCORE&&(meta.far|0)>0)window.APP_SCORE(meta.far|0)}catch(e){}}
 function gcSync(){if(GC_OFF()||!GC_GOT)return;const old=GC_GOT.slice();gcMeta();old.forEach(gcSend);gcScore()} /* new ones were just sent by gcGot */
 try{const a=JSON.parse(localStorage.getItem('pathquest.ach.v1')||'[]');GC_GOT=Array.isArray(a)?a.filter(x=>typeof x==='string'):[]}catch(e){GC_GOT=[]}

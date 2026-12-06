@@ -10,6 +10,7 @@
 - 絵を足す・かえる：assets/ にファイルを置き、page.html に `{{asset:ファイル名}}`（例 `<image href="{{asset:a-hero.webp}}">`・`url("{{asset:ui-plank.webp}}")`）。page.html に base64 を書いてしまったら `node tools/build/extract.mjs` で assets/ に出す
 - 名前のきまり：`a-◯`＝`<symbol id="a-◯">` の絵（騎士くん・敵・装備・物）、`ui-◯`・`t-◯`＝CSS の `--ui-◯`・`--t-◯`、`cr-◯`・`cr_w-◯`＝景色の生き物（const CR・CR_W）
 - セーブのキー：`pathquest.meta.v1`・`pathquest.run.v3`（page.html 1454行。変えない）
+- レビューのお願い（12/7 ios-kobo#69）：遊んだ回数 `pathquest.runs.v1`（gameOver で1つふやす・スクショの場面では数えない）が3以上で自己ベストのとき、結果の画面が出て2.4秒後に `askReview()`（Game Center のところ。`window.APP_REVIEW` があるときだけ）。点検は `python3 tools/test/review_check.py`
 
 ## ファイル
 | ところ | 役目 |
